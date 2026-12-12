@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPX Overlay</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="nopanel"><!-- 設定パネルは既定で閉じる（右下のギアで開く）。開閉状態は保存しない -->
+<div id="map"></div>
+
+<div id="drop">
+  <div>gpx.zip または .gpx ファイルをここにドラッグ&amp;ドロップ</div>
+  <button id="pick">ファイルを選択…</button>
+  <div id="cacheBox">
+    <div id="cacheInfo"></div>
+    <div class="row"><button id="cacheLoad">キャッシュから読み込む</button> <button id="cacheDel">キャッシュを削除</button></div>
+  </div>
+  <small>ファイルはブラウザ内だけで処理され、外部には送信されません（地図タイルのみ取得します）<br>
+    解析済みの経路（座標・日時・標高）はこのブラウザ内（IndexedDB）にキャッシュされ、「キャッシュを削除」で消せます</small>
+</div>
+<input id="file" type="file" accept=".zip,.gpx" multiple hidden>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loadText">読み込み中…</div>
+  <progress id="loadBar" value="0" max="1"></progress>
+</div>
+
+<!-- 右端の縦並び: 上に選択ルートの情報（#info）、下に設定パネル（#control）とそのギア（#showPanel）。高さが足りないときは各パネルが縮んで内部スクロールし、重ならない -->
+<div id="side">
+<div class="panel" id="info">
+  <div id="infoBody"></div>
+  <div class="info-opts">
+    <button id="animBtn" type="button">▶ Play</button>
+    <span class="info-checks">
+      <label title="始点・終点（と中間点）の地名を表示する。地理院の API へ座標（約 100m に丸め）を送る。プライバシー半径が 0 のときだけ"><input id="place" autocomplete="off" type="checkbox"> 地名を表示</label>
+      <label title="ON: 標高グラフの縦軸をそのルートの最低〜最高に合わせる。OFF: 0 m から始め、上端を読み込み済み全ランの最高標高に固定する（絶対値）"><input id="elevFit" autocomplete="off" type="checkbox" checked> 標高をスケール</label>
+    </span>
+  </div>
+  <div id="infoSim"></div>
+</div>
+
+<div class="panel" id="control">
+  <h1>GPX Overlay <button id="hidePanel" title="設定パネルを隠す" aria-label="設定パネルを隠す"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg></button></h1>
+  <label>線の濃さ <span id="opv"></span>
+    <input id="op" autocomplete="off" type="range" min="0" max="1" step="0.01" value="0.15"></label>
+  <label>線の太さ <span id="wv"></span>
+    <input id="w" autocomplete="off" type="range" min="1" max="6" step="0.5" value="2"></label>
+  <label><input id="glow" autocomplete="off" type="checkbox"> 線を加算表現にする</label>
+  <label>線の色<input id="color" autocomplete="off" type="color" value="#ff6a2b"></label>
+  <label><input id="grad" autocomplete="off" type="checkbox"> 年でグラデーション</label>
+  <label>新しい年の色<input id="colorTo" autocomplete="off" type="color" value="#2bb5ff" disabled></label>
+  <label><button id="resetColor">色を初期値に戻す</button></label>
+  <label>プライバシー半径 <input id="pr" autocomplete="off" type="number" min="0" max="5" step="0.1" value="0"> km</label>
+  <label><input id="cover" autocomplete="off" type="checkbox"> 踏破エリア（5km〼）を表示</label>
+  <label><input id="coverHeat" autocomplete="off" type="checkbox" disabled> 踏破エリアヒートマップ</label>
+  <label>踏破エリアの色<input id="coverColor" autocomplete="off" type="color" value="#3ddc97" disabled></label>
+  <label>踏破エリアの濃さ <span id="coverOpv"></span>
+    <input id="coverOp" autocomplete="off" type="range" min="0.02" max="0.6" step="0.01" value="0.09" disabled></label>
+  <label><input id="tiles" autocomplete="off" type="checkbox" checked> 地図を表示する</label>
+  <label>地図の濃さ <span id="tov"></span>
+    <input id="to" autocomplete="off" type="range" min="0.1" max="1" step="0.05" value="1"></label>
+  <label><input id="dark" autocomplete="off" type="checkbox" checked> 地図を暗色にする</label>
+  <label><button id="add">追加読み込み</button> <button id="clear">クリア</button></label>
+  <label><button id="cacheDelPanel" disabled>キャッシュ削除</button></label>
+  <label><button id="resetSettings">設定を初期値に戻す</button></label>
+</div>
+
+<button id="showPanel" title="設定パネルを表示" aria-label="設定パネルを表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.29 4.59L10.36 1.63L13.64 1.63L13.71 4.59A7.6 7.6 0 0 1 16.03 5.55L18.17 3.51L20.49 5.83L18.45 7.97A7.6 7.6 0 0 1 19.41 10.29L22.37 10.36L22.37 13.64L19.41 13.71A7.6 7.6 0 0 1 18.45 16.03L20.49 18.17L18.17 20.49L16.03 18.45A7.6 7.6 0 0 1 13.71 19.41L13.64 22.37L10.36 22.37L10.29 19.41A7.6 7.6 0 0 1 7.97 18.45L5.83 20.49L3.51 18.17L5.55 16.03A7.6 7.6 0 0 1 4.59 13.71L1.63 13.64L1.63 10.36L4.59 10.29A7.6 7.6 0 0 1 5.55 7.97L3.51 5.83L5.83 3.51L7.97 5.55A7.6 7.6 0 0 1 10.29 4.59ZM8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z"/></svg></button>
+
+</div><!-- #side -->
+
+<!-- 統計を開くボタン（左下の棒グラフのアイコン）。パネルを開いている間は隠れ、同じ位置にパネルが出る -->
+<button id="showStats" title="統計を表示" aria-label="統計を表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 12h4v8H4zM10 5h4v15h-4zM16 9h4v11h-4z"/></svg></button>
+
+<!-- ランキングを開くボタン（左下、統計ボタンの右隣のトロフィーのアイコン）。どちらかのパネルを開いている間は両方のボタンが隠れる -->
+<button id="showRank" title="ランキングを表示" aria-label="ランキングを表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></button>
+
+<!-- 統計パネル: 左上の「統計」ボタンで開閉。表示中のラン（年フィルタ後）のサマリーと累計距離の推移 -->
+<div class="panel" id="statsPanel" role="region" aria-label="統計">
+  <h1>統計 <button id="hideStats" title="統計を閉じる" aria-label="統計を閉じる"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg></button></h1>
+  <dl id="statsSummary"></dl>
+  <div id="statsChartBox">
+    <div id="statsChartTitle">累計距離の推移</div>
+    <svg id="statsChart" role="img" aria-label="累計距離の推移（折れ線グラフ）"></svg>
+    <div id="statsTip"></div>
+    <div id="statsEmpty">データがありません</div>
+  </div>
+</div>
+
+<!-- ランキングパネル: 左下のトロフィーのボタンで開閉。表示中のラン（年フィルタ後）の距離・最高標高の TOP5。項目クリックでそのルートを選択して地図を合わせる -->
+<div class="panel" id="rankPanel" role="region" aria-label="ランキング">
+  <h1>ランキング <button id="hideRank" title="ランキングを閉じる" aria-label="ランキングを閉じる"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg></button></h1>
+  <div class="rank-title">距離 TOP5</div>
+  <ol id="rankDist" class="rank-list"></ol>
+  <div class="rank-title">最高標高 TOP5</div>
+  <ol id="rankElev" class="rank-list"></ol>
+</div>
+
+<!-- 画面下部の合体パネル: 左に件数（表示中/全件）・合計 km、右に年フィルタ（年が 2 種類以上あるときだけ）とその下の期間・メッセージを横並び -->
+<div class="panel" id="dock">
+  <div id="stats">
+    <div id="statNums"><span id="statCount">0</span><span id="statTotal">/0</span><small>件</small><span id="statKm">0.0</span><small>km</small></div>
+  </div>
+  <div id="yearCol">
+    <div id="yearBar">
+      <div class="slider" id="yearSlider">
+        <input id="yLo" type="range" step="1" aria-label="表示する最初の年">
+        <input id="yHi" type="range" step="1" aria-label="表示する最後の年">
+      </div>
+    </div>
+    <div id="statSub">未読み込み</div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

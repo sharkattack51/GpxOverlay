@@ -1,0 +1,170 @@
+html, body { height: 100%; margin: 0; background: #111; color: #eee;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
+#map { position: absolute; inset: 0; background: #111; }
+/* 淡色タイルを反転して暗色地図にする（線のレイヤーには影響しない） */
+#map.dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+/* 地図の透明度と ON/OFF（タイルのペインだけに掛けるので線には影響しない） */
+#map .leaflet-tile-pane { opacity: var(--tile-op, 1); }
+#map.nomap .leaflet-tile-pane { visibility: hidden; }
+.panel { position: absolute; z-index: 1000; background: rgba(46,46,46,.88);
+  border: 1px solid #333; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+/* 右端の縦並び（上＝選択ルートの情報 #info、下＝設定パネル #control とギア #showPanel）。ラッパー自体は地図操作を塞がない。
+   高さが足りないときは中の各パネルが縮んで内部スクロールするので、重ならない。bottom: 24px は最下端の出典表記を避ける余白 */
+#side { position: absolute; z-index: 1000; top: 10px; right: 10px; bottom: 24px; display: flex; flex-direction: column;
+  align-items: flex-end; gap: 8px; pointer-events: none; }
+#side > * { position: relative; pointer-events: auto; min-height: 0; } /* .panel の position:absolute を打ち消してフレックスの流れに乗せる */
+#control { width: 230px; margin-top: auto; box-sizing: border-box; overflow-y: auto; } /* margin-top:auto で下寄せ（#info が無くても右下に残る） */
+#control h1 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+/* アイコンだけのボタン（×＝隠す、ギア＝設定）。SVG は currentColor で button の文字色に合わせる */
+#hidePanel, #showPanel { align-items: center; justify-content: center; line-height: 0; }
+#hidePanel { display: flex; padding: 4px; }
+#hidePanel svg, #showPanel svg { display: block; }
+/* ズームの数値入力。Leaflet の＋/－ボタン（30x30・白地・1px の区切り線）に合わせる */
+.leaflet-bar .zoom-input { display: block; box-sizing: border-box; width: 30px; height: 30px; margin: 0; padding: 0;
+  border: 0; border-bottom: 1px solid #ccc; border-radius: 0; background: #fff; color: #000;
+  font: 12px/30px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; text-align: center;
+  -moz-appearance: textfield; appearance: textfield; }
+.zoom-input::-webkit-inner-spin-button, .zoom-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* フィットボタン（ルート/日本/関東）。Leaflet のボタンは 30px 四方なので、文字が入るよう幅を広げる */
+.leaflet-bar.fit-bar a { width: auto; min-width: 30px; padding: 0 8px; font: 12px/30px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
+/* アニメーション用のペイン（点と強調線）。下の線のクリックを塞がない */
+.leaflet-anim-pane { pointer-events: none; }
+/* 踏破エリアのペース（線の下・タイルの上）。クリックを塞がない */
+.leaflet-cover-pane { pointer-events: none; }
+/* 設定パネルの ON/OFF。隠している間はギアのボタンだけを同じ位置（右下）に残す（設定値は有効なまま） */
+#showPanel { display: none; margin-top: auto; padding: 6px; }
+body.nopanel #control { display: none; }
+body.nopanel #showPanel { display: flex; }
+#control label { display: block; margin-top: 8px; }
+#control input[type=range] { width: 100%; }
+#control input[type=color] { vertical-align: middle; margin-left: 6px; }
+#control input[type=number] { width: 64px; background: #2b2b2b; color: #eee; border: 1px solid #444;
+  border-radius: 6px; padding: 3px 6px; }
+/* 画面下部の合体パネル（件数・合計 km ＋ 年フィルタ）。左下の統計パネル・右下の設定パネル・最下端の出典表記と重ならない位置 */
+#dock { bottom: 24px; left: 260px; right: 260px; max-width: 760px; margin: 0 auto; padding: 8px 20px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 28px; }
+#stats { flex: 0 0 auto; text-align: center; }
+#statNums { display: flex; align-items: baseline; justify-content: center; white-space: nowrap; }
+#statNums span { font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#statNums #statTotal { font-size: 20px; font-weight: 400; color: #aaa; }
+#statNums small { font-size: 14px; color: #aaa; margin: 0 14px 0 4px; }
+#statNums small:last-child { margin-right: 0; }
+#statNums #statKm { color: #ff6a2b; }
+#statSub { text-align: center; color: #aaa; font-size: 12px; line-height: 1.5; white-space: pre-line; }
+/* 選択ルートの情報は右上（#side の先頭）。幅は内容に合わせ、左上のボタン群（〜約 120px）に届かない範囲 */
+#info { width: fit-content; min-width: 200px; max-width: 640px; margin: 0;
+  box-sizing: border-box; overflow-wrap: anywhere; text-align: center; display: none;
+  max-height: calc(100% - 170px); overflow-y: auto; } /* 関連ルートの一覧が長いときはスクロール（下部の #dock に届かない高さ） */
+/* 選択ルート用の操作（Play ボタン・地名・標高グラフ）。標高グラフの下に置く固定の行（#info の本文を作り直しても残る） */
+/* 左に Play、右にチェック 2 つ（space-between で両端に分け、gap 28px 以上離す。別グループに見せる） */
+#info .info-opts { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 28px; margin-top: 6px; font-size: 12px; color: #bbb; }
+#info .info-checks { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; }
+#info .info-opts label { cursor: pointer; }
+#info .info-opts button { padding: 2px 10px; min-width: 68px; font-size: 12px; } /* Play / Stop。チェックのグループとは離して左端に置く */
+#info .info-head { white-space: pre-line; }
+#info .info-place { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #bbb; } /* 地名は必ず 1 行。入りきらないときは … で省略（全文は title） */
+#info .info-place:empty { display: none; } /* 取得前・失敗時は場所を取らない */
+/* 標高グラフ。統計グラフと同じ配色（グリッドと軸は目立たせず、データの線だけを主役にする）。幅は 480px、狭いときは #info に合わせて縮む */
+#info .info-elev-sum { margin-top: 6px; font-size: 12px; color: #bbb; font-variant-numeric: tabular-nums; }
+#info .info-elev { display: block; width: 480px; max-width: 100%; height: auto; margin: 2px auto 0; touch-action: pan-y; }
+.info-elev .grid { stroke: #333; stroke-width: 1; }
+.info-elev .axis { stroke: #555; stroke-width: 1; }
+.info-elev .tick { fill: #aaa; font-size: 10px; font-variant-numeric: tabular-nums; }
+.info-elev .area { fill: #ff6a2b; fill-opacity: .15; }
+.info-elev .line { fill: none; stroke: #ff6a2b; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.info-elev .cross { stroke: #888; stroke-width: 1; stroke-dasharray: 3 3; }
+.info-elev .hot { fill: #ff6a2b; stroke: #2e2e2e; stroke-width: 2; }
+.info-elev .play-line { stroke: #ff6a2b; stroke-width: 1; opacity: .7; } /* 再生位置（アニメーション中だけ。ホバーの破線より手前の実線） */
+.info-elev .play-dot { fill: #fff; stroke: #ff6a2b; stroke-width: 2.5; }
+.info-elev .readout { fill: #eee; font-size: 11px; font-variant-numeric: tabular-nums; }
+#info .sim-title { margin-top: 8px; padding-top: 6px; border-top: 1px solid #333; color: #ffd54a; font-size: 12px; }
+#info summary.sim-title { cursor: pointer; } /* 見出しをクリックで一覧を開閉 */
+#info .sim-list { margin-top: 4px; max-height: 200px; overflow-y: auto; text-align: center; } /* 全件を出し、多いときは一覧の中だけスクロール（グラフは動かさない） */
+#info .sim-item { display: block; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 3px 8px; font-size: 12px;
+  text-align: center; font-variant-numeric: tabular-nums; }
+/* 年フィルタ（#dock の右側のレンジバー）。幅が足りないときは下の行へ折り返す */
+#yearCol { flex: 1 1 220px; min-width: 220px; }
+#yearBar { display: none; }
+#yearBar.show { display: block; }
+#yearBar .slider { position: relative; height: 24px; --lo: 0; --hi: 1; --th: 16px; }
+/* トラック（灰）と選択範囲の塗り（橙）。つまみ幅の分だけ両端を内側に寄せる */
+#yearBar .slider::before, #yearBar .slider::after { content: ""; position: absolute; top: 10px; height: 4px; border-radius: 2px; }
+#yearBar .slider::before { left: calc(var(--th) / 2); right: calc(var(--th) / 2); background: #444; }
+#yearBar .slider::after { left: calc(var(--th) / 2 + (100% - var(--th)) * var(--lo));
+  width: calc((100% - var(--th)) * (var(--hi) - var(--lo))); background: #ff6a2b; }
+/* 2 本の range を重ねる。つまみだけが操作を受ける */
+#yearBar input[type=range] { position: absolute; left: 0; top: 0; width: 100%; height: 24px; margin: 0;
+  background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+#yearBar input[type=range]::-webkit-slider-runnable-track { background: none; height: 24px; }
+#yearBar input[type=range]::-moz-range-track { background: none; }
+#yearBar input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; cursor: pointer;
+  width: 16px; height: 16px; margin-top: 4px; border-radius: 50%; background: #ff6a2b; border: 2px solid #fff; box-sizing: border-box; }
+#yearBar input[type=range]::-moz-range-thumb { pointer-events: auto; cursor: pointer;
+  width: 16px; height: 16px; border-radius: 50%; background: #ff6a2b; border: 2px solid #fff; box-sizing: border-box; }
+/* 統計パネルは左下。上は左上のボタン群（約 300px の高さ）に届かないよう高さを制限し、はみ出す分はスクロール。
+   幅 320px は #dock（left 260px・max-width 760px で中央寄せ）と広い画面で重ならない幅 */
+#statsPanel, #rankPanel { display: none; left: 10px; bottom: 24px; width: 320px; max-height: calc(100% - 340px); overflow-y: auto; box-sizing: border-box; }
+#statsPanel.show, #rankPanel.show { display: block; }
+#statsPanel h1, #rankPanel h1 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+#hideStats, #hideRank { display: flex; align-items: center; justify-content: center; padding: 4px; line-height: 0; }
+#statsSummary { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0 0 8px; }
+#statsSummary div { min-width: 0; }
+#statsSummary dt { color: #aaa; font-size: 11px; }
+#statsSummary dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#statsSummary dd small { display: block; color: #aaa; font-size: 11px; font-weight: 400; }
+#statsSummary .wide { grid-column: 1 / -1; }
+#statsSummary .note { grid-column: 1 / -1; color: #aaa; font-size: 12px; }
+#statsChartBox { position: relative; }
+#statsChartTitle { color: #aaa; font-size: 11px; margin-bottom: 2px; }
+#statsChart { display: block; width: 100%; height: auto; touch-action: none; }
+#statsEmpty { display: none; color: #aaa; font-size: 12px; text-align: center; padding: 24px 0; }
+#statsChartBox.empty #statsChart, #statsChartBox.empty #statsTip { display: none; }
+#statsChartBox.empty #statsEmpty { display: block; }
+/* グラフの線・塗り・軸。グリッドと軸は目立たせない（データの線だけを主役にする） */
+#statsChart .grid { stroke: #333; stroke-width: 1; }
+#statsChart .axis { stroke: #555; stroke-width: 1; }
+#statsChart .tick { fill: #aaa; font-size: 10px; font-variant-numeric: tabular-nums; }
+#statsChart .area { fill: #ff6a2b; fill-opacity: .15; }
+#statsChart .line { fill: none; stroke: #ff6a2b; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#statsChart .cross { stroke: #888; stroke-width: 1; stroke-dasharray: 3 3; }
+#statsChart .hot { fill: #ff6a2b; stroke: #2e2e2e; stroke-width: 2; } /* 面（.panel の背景）の色の 2px リングで線から浮かせる */
+#statsTip { position: fixed; left: 0; top: 0; display: none; /* fixed でパネルのスクロール領域に加算しない（ホバーでスクロールバーが出入りするのを防ぐ） */ pointer-events: none; z-index: 1; white-space: nowrap;
+  background: #1e1e1e; border: 1px solid #444; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1.4; }
+#statsTip b { font-variant-numeric: tabular-nums; }
+/* 統計を開くボタン（アイコンだけ）。左下、パネルと同じ位置。パネルを開いている間は隠す */
+#showStats, #showRank { position: absolute; z-index: 1000; left: 10px; bottom: 24px; padding: 6px;
+  display: flex; align-items: center; justify-content: center; line-height: 0; }
+#showStats svg, #showRank svg { display: block; }
+#showRank { left: 50px; } /* 統計ボタン（約 32px 幅）の右隣 */
+body.statsopen #showStats, body.statsopen #showRank, body.rankopen #showStats, body.rankopen #showRank { display: none; }
+/* ランキングパネルの中身。項目は 1 行のボタン（順位・日時・値）。値は右寄せ */
+.rank-title { color: #aaa; font-size: 11px; margin: 8px 0 2px; }
+.rank-title:first-of-type { margin-top: 0; }
+.rank-list { list-style: none; margin: 0; padding: 0; }
+.rank-item { display: flex; align-items: baseline; gap: 8px; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 3px 8px; font-size: 12px; text-align: left; font-variant-numeric: tabular-nums; }
+.rank-no { flex: 0 0 1em; color: #ffd54a; font-weight: 700; }
+.rank-date { flex: 1 1 auto; color: #ccc; }
+.rank-val { flex: 0 0 auto; font-weight: 700; }
+.rank-empty { color: #aaa; font-size: 12px; padding: 6px 0; text-align: center; }
+button { background: #2b2b2b; color: #eee; border: 1px solid #444; border-radius: 6px;
+  padding: 5px 10px; cursor: pointer; }
+button:hover { background: #3a3a3a; }
+#drop { position: absolute; inset: 0; z-index: 2000; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,.72);
+  font-size: 18px; text-align: center; }
+#drop.hidden { display: none; }
+#drop small { color: #aaa; font-size: 13px; }
+#drop.over { background: rgba(255,106,43,.25); outline: 3px dashed #ff6a2b; outline-offset: -16px; }
+#cacheBox { display: none; flex-direction: column; align-items: center; gap: 8px;
+  padding: 12px 16px; border: 1px solid #444; border-radius: 8px; font-size: 14px; }
+#cacheBox.show { display: flex; }
+#cacheBox .row { display: flex; gap: 8px; }
+button:disabled { opacity: .4; cursor: default; }
+#loading { position: absolute; inset: 0; z-index: 3000; display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; background: rgba(0,0,0,.78); }
+#loading.show { display: flex; }
+#loading .spinner { width: 34px; height: 34px; border: 4px solid #444; border-top-color: #ff6a2b;
+  border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading progress { width: 280px; height: 10px; accent-color: #ff6a2b; }
+#loadText { font-size: 15px; }
