@@ -32,7 +32,7 @@ html, body { height: 100%; margin: 0; background: #111; color: #eee;
 /* 踏破エリアのペース（線の下・タイルの上）。クリックを塞がない */
 .leaflet-cover-pane { pointer-events: none; }
 /* 設定パネルの ON/OFF。隠している間はギアのボタンだけを同じ位置（右下）に残す（設定値は有効なまま） */
-#showPanel { display: none; margin-top: auto; padding: 6px; }
+#showPanel { display: none; margin-top: auto; padding: 8px; }
 body.nopanel #control { display: none; }
 body.nopanel #showPanel { display: flex; }
 #control label { display: block; margin-top: 8px; }
@@ -103,10 +103,10 @@ body.nopanel #showPanel { display: flex; }
   width: 16px; height: 16px; border-radius: 50%; background: #ff6a2b; border: 2px solid #fff; box-sizing: border-box; }
 /* 統計パネルは左下。上は左上のボタン群（約 300px の高さ）に届かないよう高さを制限し、はみ出す分はスクロール。
    幅 320px は #dock（left 260px・max-width 760px で中央寄せ）と広い画面で重ならない幅 */
-#statsPanel, #rankPanel { display: none; left: 10px; bottom: 24px; width: 320px; max-height: calc(100% - 340px); overflow-y: auto; box-sizing: border-box; }
-#statsPanel.show, #rankPanel.show { display: block; }
-#statsPanel h1, #rankPanel h1 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
-#hideStats, #hideRank { display: flex; align-items: center; justify-content: center; padding: 4px; line-height: 0; }
+#statsPanel, #rankPanel, #oldPanel { display: none; left: 10px; bottom: 24px; width: 320px; max-height: calc(100% - 340px); overflow-y: auto; box-sizing: border-box; }
+#statsPanel.show, #rankPanel.show, #oldPanel.show { display: block; }
+#statsPanel h1, #rankPanel h1, #oldPanel h1 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+#hideStats, #hideRank, #hideOld { display: flex; align-items: center; justify-content: center; padding: 4px; line-height: 0; }
 #statsSummary { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0 0 8px; }
 #statsSummary div { min-width: 0; }
 #statsSummary dt { color: #aaa; font-size: 11px; }
@@ -132,11 +132,12 @@ body.nopanel #showPanel { display: flex; }
   background: #1e1e1e; border: 1px solid #444; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1.4; }
 #statsTip b { font-variant-numeric: tabular-nums; }
 /* 統計を開くボタン（アイコンだけ）。左下、パネルと同じ位置。パネルを開いている間は隠す */
-#showStats, #showRank { position: absolute; z-index: 1000; left: 10px; bottom: 24px; padding: 6px;
+#showStats, #showRank, #showOld { position: absolute; z-index: 1000; left: 10px; bottom: 24px; padding: 8px;
   display: flex; align-items: center; justify-content: center; line-height: 0; }
-#showStats svg, #showRank svg { display: block; }
-#showRank { left: 50px; } /* 統計ボタン（約 32px 幅）の右隣 */
-body.statsopen #showStats, body.statsopen #showRank, body.rankopen #showStats, body.rankopen #showRank { display: none; }
+#showStats svg, #showRank svg, #showOld svg { display: block; }
+#showRank { left: 60px; } /* 統計ボタン（約 42px 幅）の右隣（間隔 8px） */
+#showOld { left: 110px; } /* ランキングボタンの右隣 */
+body:is(.statsopen, .rankopen, .oldopen) :is(#showStats, #showRank, #showOld) { display: none; }
 /* ランキングパネルの中身。項目は 1 行のボタン（順位・日時・値）。値は右寄せ */
 .rank-title { color: #aaa; font-size: 11px; margin: 8px 0 2px; }
 .rank-title:first-of-type { margin-top: 0; }
@@ -145,6 +146,10 @@ body.statsopen #showStats, body.statsopen #showRank, body.rankopen #showStats, b
 .rank-no { flex: 0 0 1em; color: #ffd54a; font-weight: 700; }
 .rank-date { flex: 1 1 auto; color: #ccc; }
 .rank-val { flex: 0 0 auto; font-weight: 700; }
+#oldBase { color: #aaa; font-size: 11px; }
+.old-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 4px; }
+#oldReroll { padding: 2px 8px; font-size: 11px; flex: 0 0 auto; }
+.rank-sub { flex: 0 0 auto; color: #aaa; font-size: 11px; }
 .rank-empty { color: #aaa; font-size: 12px; padding: 6px 0; text-align: center; }
 button { background: #2b2b2b; color: #eee; border: 1px solid #444; border-radius: 6px;
   padding: 5px 10px; cursor: pointer; }

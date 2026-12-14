@@ -68,15 +68,18 @@
   <label><button id="resetSettings">設定を初期値に戻す</button></label>
 </div>
 
-<button id="showPanel" title="設定パネルを表示" aria-label="設定パネルを表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.29 4.59L10.36 1.63L13.64 1.63L13.71 4.59A7.6 7.6 0 0 1 16.03 5.55L18.17 3.51L20.49 5.83L18.45 7.97A7.6 7.6 0 0 1 19.41 10.29L22.37 10.36L22.37 13.64L19.41 13.71A7.6 7.6 0 0 1 18.45 16.03L20.49 18.17L18.17 20.49L16.03 18.45A7.6 7.6 0 0 1 13.71 19.41L13.64 22.37L10.36 22.37L10.29 19.41A7.6 7.6 0 0 1 7.97 18.45L5.83 20.49L3.51 18.17L5.55 16.03A7.6 7.6 0 0 1 4.59 13.71L1.63 13.64L1.63 10.36L4.59 10.29A7.6 7.6 0 0 1 5.55 7.97L3.51 5.83L5.83 3.51L7.97 5.55A7.6 7.6 0 0 1 10.29 4.59ZM8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z"/></svg></button>
+<button id="showPanel" title="設定パネルを表示" aria-label="設定パネルを表示"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.29 4.59L10.36 1.63L13.64 1.63L13.71 4.59A7.6 7.6 0 0 1 16.03 5.55L18.17 3.51L20.49 5.83L18.45 7.97A7.6 7.6 0 0 1 19.41 10.29L22.37 10.36L22.37 13.64L19.41 13.71A7.6 7.6 0 0 1 18.45 16.03L20.49 18.17L18.17 20.49L16.03 18.45A7.6 7.6 0 0 1 13.71 19.41L13.64 22.37L10.36 22.37L10.29 19.41A7.6 7.6 0 0 1 7.97 18.45L5.83 20.49L3.51 18.17L5.55 16.03A7.6 7.6 0 0 1 4.59 13.71L1.63 13.64L1.63 10.36L4.59 10.29A7.6 7.6 0 0 1 5.55 7.97L3.51 5.83L5.83 3.51L7.97 5.55A7.6 7.6 0 0 1 10.29 4.59ZM8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z"/></svg></button>
 
 </div><!-- #side -->
 
 <!-- 統計を開くボタン（左下の棒グラフのアイコン）。パネルを開いている間は隠れ、同じ位置にパネルが出る -->
-<button id="showStats" title="統計を表示" aria-label="統計を表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 12h4v8H4zM10 5h4v15h-4zM16 9h4v11h-4z"/></svg></button>
+<button id="showStats" title="統計を表示" aria-label="統計を表示"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 12h4v8H4zM10 5h4v15h-4zM16 9h4v11h-4z"/></svg></button>
 
 <!-- ランキングを開くボタン（左下、統計ボタンの右隣のトロフィーのアイコン）。どちらかのパネルを開いている間は両方のボタンが隠れる -->
-<button id="showRank" title="ランキングを表示" aria-label="ランキングを表示"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></button>
+<button id="showRank" title="ランキングを表示" aria-label="ランキングを表示"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></button>
+
+<!-- 最近行っていないルートを開くボタン（左下、ランキングボタンの右隣の時計の矢印アイコン）。いずれかのパネルを開いている間は 3 つとも隠れる -->
+<button id="showOld" title="最近行っていないルートを表示" aria-label="最近行っていないルートを表示"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg></button>
 
 <!-- 統計パネル: 左上の「統計」ボタンで開閉。表示中のラン（年フィルタ後）のサマリーと累計距離の推移 -->
 <div class="panel" id="statsPanel" role="region" aria-label="統計">
@@ -97,6 +100,13 @@
   <ol id="rankDist" class="rank-list"></ol>
   <div class="rank-title">最高標高 TOP5</div>
   <ol id="rankElev" class="rank-list"></ol>
+</div>
+
+<!-- 最近行っていないルートのパネル: 表示中のラン（年フィルタ後）を同じコースにまとめ、最後に走った日が古い順に TOP5。項目クリックでそのコースの最新ランを選択して地図を合わせる -->
+<div class="panel" id="oldPanel" role="region" aria-label="最近行っていないルート">
+  <h1>最近行っていないルート <button id="hideOld" title="閉じる" aria-label="最近行っていないルートを閉じる"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg></button></h1>
+  <div class="old-bar"><div id="oldBase"></div><button id="oldReroll" title="ご無沙汰のコースほど出やすい抽選で、別の候補に入れ替えます">↻ 別の候補</button></div>
+  <ol id="oldList" class="rank-list"></ol>
 </div>
 
 <!-- 画面下部の合体パネル: 左に件数（表示中/全件）・合計 km、右に年フィルタ（年が 2 種類以上あるときだけ）とその下の期間・メッセージを横並び -->

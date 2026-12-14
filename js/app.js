@@ -133,6 +133,8 @@
   // 開くボタンは #showStats（左下のアイコン）、閉じるのはパネル見出しの×。詳しくは下の「統計パネル」
   let statsOpen = false;
   let rankOpen = false; // ランキングパネルの開閉状態（保存しない）。applyYearFilter（renderRank）が読むので同じく早めに宣言する
+  let oldOpen = false; // 「最近行っていないルート」パネルの開閉状態（保存しない）。applyYearFilter（renderOld）が読むので同じく早めに宣言する
+  let oldPick = null; // 同パネルで抽選済みのコースの代表ラン（Run[]）。開閉では保持する（更新ボタンでだけ引き直す）。年フィルタの追随で据え置くためにも持つ
 
   // ---------- ズームの数値入力（＋/－ボタンの間） ----------
   // 0.1 刻みに丸めて、現在のタイル種別の最小〜最大に収める。空・非数は null（呼び出し側で現在値に戻す）
@@ -632,11 +634,114 @@
        ['rank-val', fmt(v)]].forEach(([cls, text]) => {
         const sp = document.createElement('span'); sp.className = cls; sp.textContent = text; b.appendChild(sp);
       });
-      b.onclick = () => {
-        select(r);
-        const bd = r.line.getBounds();
-        if (bd.isValid()) map.fitBounds(bd, { padding: [30, 30] }); // プライバシー半径で全部隠れたランは範囲が無いので動かさない
-      };
+      b.onclick = () => focusRun(r);
+      li.appendChild(b); ol.appendChild(li);
+    });
+  }
+
+  // そのランを選択し、地図をそのランの範囲に合わせる（ランキング・最近行っていないルートの項目クリック）
+  function focusRun(r) {
+    select(r);
+    const bd = r.line.getBounds();
+    if (bd.isValid()) map.fitBounds(bd, { padding: [30, 30] }); // プライバシー半径で全部隠れたランは範囲が無いので動かさない
+  }
+
+  // ---------- 最近行っていないルート ----------
+  // 表示中のラン（年フィルタ後）を「同じコース」にまとめ、ご無沙汰のコースほど出やすい重み付きランダムで OLD_N 件を抽選して出す（古い順の固定リストだと毎回同じ顔ぶれになるため）。表示だけの機能で、runs・キャッシュ・localStorage には触れない。
+  // 重み = (経過日数 + 1) × √走った回数（回数をそのまま掛けると、何百回も走った自宅周回が支配的になるため平方根で抑える）。引き直すのは「↻ 別の候補」のときだけ（開閉では前回の抽選を保つ。初回の表示だけは自動で抽選する）。
+  // 「最近」の基準は今日ではなく表示中のランの最新日時（過去データを眺める用途でも全部が古く見えないように）。
+  // 一致の判定は関連ルートと同じ（元の座標の署名 r.sig・一致率 SIM_MIN。プライバシー半径とは無関係）。日時と数値だけを出す（ラン名など外部由来の文字列は出さない）
+  const OLD_N = 5;
+  const BOX_MARGIN = 0.002; // 外接矩形の余白（度。約 200m）。署名のマスの 3×3 近傍（約 100m）より広く取る
+  const DAY_MS = 86400000;
+
+  // ランの外接矩形 [南, 西, 北, 東]（度）。重ならない 2 本は一致率が SIM_MIN に届かないので、署名の比較を省くための前処理。r.box にキャッシュ
+  function boxOf(r) {
+    if (!r.box) {
+      let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity;
+      for (const p of r.latlngs) { if (p[0] < s) s = p[0]; if (p[0] > n) n = p[0]; if (p[1] < w) w = p[1]; if (p[1] > e) e = p[1]; }
+      r.box = [s, w, n, e];
+    }
+    return r.box;
+  }
+  const boxesNear = (a, b) => a[0] - BOX_MARGIN <= b[2] && b[0] - BOX_MARGIN <= a[2] && a[1] - BOX_MARGIN <= b[3] && b[1] - BOX_MARGIN <= a[3];
+
+  // list を同じコースにまとめる。[{ lead, count, last }]（lead: 代表＝最新のラン、count: 走った回数、last: 日時付きの最新の Date。日時付きが無ければ null）。
+  // 貪欲法: 日時の新しい順（日時不明は最後）に走査し、既存コースの代表と一致率 SIM_MIN 以上なら仲間に入れ、無ければ新コースの代表にする。入力は変更しない
+  function groupCourses(list) {
+    const sorted = [...list].sort((x, y) => (y.date || 0) - (x.date || 0));
+    const courses = [];
+    sorted.forEach(r => {
+      const a = sigOf(r), box = boxOf(r);
+      const c = courses.find(c => {
+        if (!boxesNear(box, boxOf(c.lead))) return false;
+        const b = sigOf(c.lead);
+        return coverFrac(a, b, SIM_MIN) >= SIM_MIN && coverFrac(b, a, SIM_MIN) >= SIM_MIN;
+      });
+      if (c) c.count++;
+      else courses.push({ lead: r, count: 1, last: r.date || null });
+    });
+    return courses;
+  }
+
+  // 経過日数 → 「N 日前」/「N か月前」/「N.N 年前」。純粋関数
+  function agoLabel(days) {
+    if (days < 60) return `${Math.floor(days)} 日前`;
+    if (days < 730) return `${Math.floor(days / 30.4)} か月前`;
+    return `${(days / 365.25).toFixed(1)} 年前`;
+  }
+
+  // 重み付きの非復元抽選で items から最大 n 件を選ぶ（指数分布の乱数 -ln(U)/w が小さい順。重いほど選ばれやすい）。rnd は [0,1) の乱数（テスト用に差し替え可）。
+  // 重みが正でないものは選ばない。入力は変更しない。純粋関数（rnd を除く）
+  function weightedSample(items, weightOf, n, rnd = Math.random) {
+    return items.map(it => ({ it, w: weightOf(it) })).filter(x => x.w > 0)
+      .map(x => ({ it: x.it, key: -Math.log(1 - rnd()) / x.w }))
+      .sort((a, b) => a.key - b.key).slice(0, n).map(x => x.it);
+  }
+
+  function setOldOpen(open) {
+    oldOpen = open;
+    $('oldPanel').classList.toggle('show', open);
+    document.body.classList.toggle('oldopen', open); // 開いている間は 3 つのボタンを隠す（CSS）
+    renderOld();
+  }
+  $('showOld').onclick = () => setOldOpen(true);
+  $('hideOld').onclick = () => setOldOpen(false);
+  $('oldReroll').onclick = () => renderOld(true);
+
+  // reroll が true なら引き直す（直前に出したコースは、残りが足りる限り除いて、同じ顔ぶれが続かないようにする）。
+  // false（年フィルタの追随など）は、前回の抽選のうち今も代表が残っているコースを据え置き、足りない分だけ補う（つまみを動かすたびに入れ替わらないように）
+  function renderOld(reroll = false) {
+    if (!oldOpen) return; // 閉じている間は計算しない
+    const ol = $('oldList'), base = $('oldBase');
+    ol.replaceChildren();
+    const list = runs.filter(r => inYears(r.date, yearLo, yearHi));
+    const dated = list.filter(r => r.date);
+    if (!dated.length) {
+      base.textContent = ''; oldPick = null;
+      const li = document.createElement('li'); li.className = 'rank-empty'; li.textContent = 'データがありません'; ol.appendChild(li);
+      return;
+    }
+    const ref = Math.max(...dated.map(r => r.date.getTime())); // 基準日＝表示中のランの最新日時
+    base.textContent = `基準: 最新ラン ${fmtDate(new Date(ref))}`;
+    const courses = groupCourses(list).filter(c => c.last);
+    const weightOf = c => ((ref - c.last.getTime()) / DAY_MS + 1) * Math.sqrt(c.count);
+    const prev = oldPick || [];
+    let picks = reroll ? [] : prev.map(lead => courses.find(c => c.lead === lead)).filter(Boolean);
+    const taken = new Set(picks.map(c => c.lead));
+    let pool = courses.filter(c => !taken.has(c.lead));
+    if (reroll) { const rest = pool.filter(c => !prev.includes(c.lead)); if (rest.length >= OLD_N) pool = rest; }
+    picks = picks.concat(weightedSample(pool, weightOf, OLD_N - picks.length));
+    oldPick = picks.map(c => c.lead);
+    picks.sort((x, y) => x.last - y.last).forEach(c => { // 表示は古い順
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.className = 'rank-item';
+      [['rank-date', fmtDate(c.last)],
+       ['rank-sub', `${c.count} 回 ・ ${fmtKm(c.lead.km)} km`],
+       ['rank-val', agoLabel((ref - c.last.getTime()) / DAY_MS)]].forEach(([cls, text]) => {
+        const sp = document.createElement('span'); sp.className = cls; sp.textContent = text; b.appendChild(sp);
+      });
+      b.onclick = () => focusRun(c.lead);
       li.appendChild(b); ol.appendChild(li);
     });
   }
@@ -753,6 +858,7 @@
     updateStats();
     renderStats(); // 統計パネルが開いていれば追随（読み込み・クリアも refreshYears 経由でここに来る）
     renderRank(); // ランキングパネルも同様に追随
+    renderOld(); // 最近行っていないルートのパネルも同様に追随
     updateCoverage(); // 表示中のランが変わったので踏破エリアも更新（読み込み・クリアも refreshYears 経由でここに来る）
   }
 
@@ -870,15 +976,20 @@
   const SIM_MIN = 0.8; // 一致率のしきい値（目安。実データで調整）
 
   // a のマスのうち、b のマスの 3×3 近傍に入るものの割合（GPS のずれでマス境界をまたぐ分を吸収する）。純粋関数。a が空なら 0
-  function coverFrac(a, b) {
+  // min を渡すと、外れが増えて割合が min に届かないと分かった時点で 0 を返して打ち切る（一致しないペアの比較を早く終わらせる。min 以上なら正確な値）
+  function coverFrac(a, b, min = 0) {
     if (!a.size) return 0;
-    let hit = 0;
-    a.forEach(k => {
+    const maxMiss = a.size * (1 - min) + 1e-9; // 浮動小数の誤差で、ちょうど min のものを打ち切らないための余裕
+    let hit = 0, miss = 0;
+    for (const k of a) {
       const iy = Math.floor(k / CELL_K) - CELL_OFF, ix = k % CELL_K - CELL_OFF;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (b.has(cellKey(iy + dy, ix + dx))) { hit++; return; }
+      let found = false;
+      for (let dy = -1; dy <= 1 && !found; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (b.has(cellKey(iy + dy, ix + dx))) { found = true; break; }
       }
-    });
+      if (found) hit++;
+      else if (++miss > maxMiss) return 0;
+    }
     return hit / a.size;
   }
 
