@@ -3,7 +3,7 @@
   // パネルの設定値とベースマップの種類だけを保存する。GPS の座標・日時は含めない（それは IndexedDB のキャッシュ）。
   // 範囲は index.html の min/max に合わせる。壊れた値・古い値は既定値へ丸める
   const SETTINGS_KEY = 'gpxoverlay.settings';
-  const DEFAULTS = { opacity: 0.15, weight: 2, color: '#ff6a2b', gradient: false, colorTo: '#2bb5ff', additive: false, coverage: false, coverHeat: false, coverColor: '#3ddc97', coverOp: 0.09, privacyKm: 0, place: false, elevFit: true, tiles: true, tileOp: 1, dark: true, base: 'blank' };
+  const DEFAULTS = { opacity: 0.15, weight: 2, color: '#ff6a2b', gradient: false, colorTo: '#2bb5ff', additive: false, coverage: false, coverHeat: false, coverColor: '#3ddc97', coverOp: 0.09, privacyKm: 0, oldDays: 90, place: false, elevFit: true, tiles: true, tileOp: 1, dark: true, base: 'blank' };
   const BASE_IDS = ['blank', 'pale', 'std', 'photo', 'relief', 'osm'];
   const numIn = (v, min, max, def) => {
     const n = parseFloat(v);
@@ -23,6 +23,7 @@
       coverColor: /^#[0-9a-f]{6}$/i.test(r.coverColor) ? r.coverColor : D.coverColor,
       coverOp: numIn(r.coverOp, 0.02, 0.6, D.coverOp),
       privacyKm: numIn(r.privacyKm, 0, 5, D.privacyKm),
+      oldDays: Math.round(numIn(r.oldDays, 0, 3650, D.oldDays)),
       place: typeof r.place === 'boolean' ? r.place : D.place,
       elevFit: typeof r.elevFit === 'boolean' ? r.elevFit : D.elevFit,
       tiles: typeof r.tiles === 'boolean' ? r.tiles : D.tiles,
@@ -135,6 +136,8 @@
   let rankOpen = false; // ランキングパネルの開閉状態（保存しない）。applyYearFilter（renderRank）が読むので同じく早めに宣言する
   let oldOpen = false; // 「最近行っていないルート」パネルの開閉状態（保存しない）。applyYearFilter（renderOld）が読むので同じく早めに宣言する
   let oldPick = null; // 同パネルで抽選済みのコースの代表ラン（Run[]）。開閉では保持する（更新ボタンでだけ引き直す）。年フィルタの追随で据え置くためにも持つ
+  let recentDays = 90; // 「最近行っていないルート」で抽選から外す直近の日数（#oldDays。saveSettings が読む。0 で除外なし）。renderOld が読む
+  const courseCache = new Map(); // 同パネルの groupCourses の結果キャッシュ（キー: 年フィルタの範囲 `${yearLo}:${yearHi}`）。runs が変わる addRun・クリアで破棄する
 
   // ---------- ズームの数値入力（＋/－ボタンの間） ----------
   // 0.1 刻みに丸めて、現在のタイル種別の最小〜最大に収める。空・非数は null（呼び出し側で現在値に戻す）
@@ -297,6 +300,7 @@
     }).addTo(map);
     r.line.on('click', e => { L.DomEvent.stopPropagation(e); select(r); });
     runs.push(r);
+    courseCache.clear(); // ラン一覧が変わったので、「最近行っていないルート」のコース分けは作り直す
   }
 
   const baseStyle = r => ({ color: runColor(r), weight: style.weight, opacity: style.opacity });
@@ -651,6 +655,8 @@
   // 重み = (経過日数 + 1) × √走った回数（回数をそのまま掛けると、何百回も走った自宅周回が支配的になるため平方根で抑える）。引き直すのは「↻ 別の候補」のときだけ（開閉では前回の抽選を保つ。初回の表示だけは自動で抽選する）。
   // 「最近」の基準は今日ではなく表示中のランの最新日時（過去データを眺める用途でも全部が古く見えないように）。
   // 一致の判定は関連ルートと同じ（元の座標の署名 r.sig・一致率 SIM_MIN。プライバシー半径とは無関係）。日時と数値だけを出す（ラン名など外部由来の文字列は出さない）
+  // 基準日から recentDays 日以内のコースは抽選しない（設定パネルの #oldDays で変更。既定 90 日）。対象が OLD_N 件に満たないときだけ、直近のうち古いものから補う。
+  // コースへのまとめ方は和集合署名（groupCourses 参照）。結果は年フィルタの範囲ごとに courseCache に持つ
   const OLD_N = 5;
   const BOX_MARGIN = 0.002; // 外接矩形の余白（度。約 200m）。署名のマスの 3×3 近傍（約 100m）より広く取る
   const DAY_MS = 86400000;
@@ -666,20 +672,29 @@
   }
   const boxesNear = (a, b) => a[0] - BOX_MARGIN <= b[2] && b[0] - BOX_MARGIN <= a[2] && a[1] - BOX_MARGIN <= b[3] && b[1] - BOX_MARGIN <= a[3];
 
-  // list を同じコースにまとめる。[{ lead, count, last }]（lead: 代表＝最新のラン、count: 走った回数、last: 日時付きの最新の Date。日時付きが無ければ null）。
-  // 貪欲法: 日時の新しい順（日時不明は最後）に走査し、既存コースの代表と一致率 SIM_MIN 以上なら仲間に入れ、無ければ新コースの代表にする。入力は変更しない
+  // list を同じコースにまとめる。[{ lead, count, last, sig, box }]（lead: 代表＝最新のラン、count: 走った回数、last: 日時付きの最新の Date。日時付きが無ければ null、
+  // sig: メンバー全員のマスの和集合、box: メンバー全員の外接矩形の和）。
+  // 貪欲法（和集合署名）: 日時の新しい順（日時不明は最後）に走査し、既存コースの和集合 sig にランのマスの SIM_MIN 以上が含まれ（片方向。外接矩形も近い）、
+  // かつランの署名サイズが代表の 1/COURSE_SIZE_RATIO〜COURSE_SIZE_RATIO 倍なら仲間に入れて sig・box を広げ、無ければ新コースの代表にする。
+  // 代表だけと比べる方式だと、コースの形が少しずつ変わったときに古いランが代表と一致せず別コースに割れる（それを防ぐ）。
+  // 片方向にすると「長いコースの一部だけのラン」も含まれてしまうので、署名サイズ比で弾く（現行の双方向判定の代わり）。入力は変更しない
+  const COURSE_SIZE_RATIO = 2;
   function groupCourses(list) {
     const sorted = [...list].sort((x, y) => (y.date || 0) - (x.date || 0));
     const courses = [];
     sorted.forEach(r => {
       const a = sigOf(r), box = boxOf(r);
       const c = courses.find(c => {
-        if (!boxesNear(box, boxOf(c.lead))) return false;
-        const b = sigOf(c.lead);
-        return coverFrac(a, b, SIM_MIN) >= SIM_MIN && coverFrac(b, a, SIM_MIN) >= SIM_MIN;
+        if (!boxesNear(box, c.box)) return false;
+        const lead = sigOf(c.lead).size;
+        if (a.size * COURSE_SIZE_RATIO < lead || a.size > lead * COURSE_SIZE_RATIO) return false;
+        return coverFrac(a, c.sig, SIM_MIN) >= SIM_MIN;
       });
-      if (c) c.count++;
-      else courses.push({ lead: r, count: 1, last: r.date || null });
+      if (c) {
+        c.count++;
+        a.forEach(k => c.sig.add(k));
+        c.box = [Math.min(c.box[0], box[0]), Math.min(c.box[1], box[1]), Math.max(c.box[2], box[2]), Math.max(c.box[3], box[3])];
+      } else courses.push({ lead: r, count: 1, last: r.date || null, sig: new Set(a), box: [...box] }); // sig は r.sig（関連ルートのキャッシュ）を壊さないようコピーする
     });
     return courses;
   }
@@ -724,8 +739,14 @@
     }
     const ref = Math.max(...dated.map(r => r.date.getTime())); // 基準日＝表示中のランの最新日時
     base.textContent = `基準: 最新ラン ${fmtDate(new Date(ref))}`;
-    const courses = groupCourses(list).filter(c => c.last);
-    const weightOf = c => ((ref - c.last.getTime()) / DAY_MS + 1) * Math.sqrt(c.count);
+    const cacheKey = `${yearLo}:${yearHi}`; // list は年フィルタの範囲だけで決まる。runs が変わる addRun・クリアで courseCache ごと破棄する
+    if (!courseCache.has(cacheKey)) courseCache.set(cacheKey, groupCourses(list).filter(c => c.last));
+    const all = courseCache.get(cacheKey);
+    // 直近 recentDays 日以内のコースは抽選から外す（最近走ったコースを出さない）。対象が OLD_N 件に満たなければ、直近のうち古いものから足りない分だけ補う
+    const ageOf = c => (ref - c.last.getTime()) / DAY_MS;
+    const courses = all.filter(c => ageOf(c) >= recentDays);
+    if (courses.length < OLD_N) courses.push(...all.filter(c => ageOf(c) < recentDays).sort((x, y) => x.last - y.last).slice(0, OLD_N - courses.length));
+    const weightOf = c => (ageOf(c) + 1) * Math.sqrt(c.count);
     const prev = oldPick || [];
     let picks = reroll ? [] : prev.map(lead => courses.find(c => c.lead === lead)).filter(Boolean);
     const taken = new Set(picks.map(c => c.lead));
@@ -1242,7 +1263,7 @@
   $('pick').onclick = $('add').onclick = () => $('file').click();
   $('file').onchange = e => { if (e.target.files.length) loadFiles(e.target.files); e.target.value = ''; };
   $('clear').onclick = () => {
-    stopAnim(); runs.forEach(r => r.line.remove()); runs.length = 0; names.clear();
+    stopAnim(); runs.forEach(r => r.line.remove()); runs.length = 0; names.clear(); courseCache.clear();
     select(null); refreshYears(); drop.classList.remove('hidden');
     refreshCacheUI();
   };
@@ -1295,6 +1316,13 @@
     privacyM = Number.isFinite(km) ? Math.min(Math.max(km, 0), max) * 1000 : 0;
     if (!privacyRaf) privacyRaf = requestAnimationFrame(() => { privacyRaf = 0; applyPrivacy(); });
   };
+  // 「最近行っていないルート」で除く直近の日数。空欄・負数・数値でない値は 0（除外なし）、max を超える値は max に丸める。
+  // 開いているパネルへ追随する（引き直しではなく、据え置き中のコースのうち直近になったものだけ入れ替わる）
+  $('oldDays').oninput = e => {
+    const d = parseFloat(e.target.value), max = parseFloat(e.target.max);
+    recentDays = Number.isFinite(d) ? Math.round(Math.min(Math.max(d, 0), max)) : 0;
+    renderOld();
+  };
   // 年フィルタのつまみ。lo > hi にならないよう、動かした側をもう片方に寄せる。
   // ラベルは即時、地図への反映は 1 フレームに 1 回へまとめる
   let yearRaf = 0;
@@ -1320,6 +1348,7 @@
     const s = {
       opacity: style.opacity, weight: style.weight, color: style.color, gradient: gradient.on, colorTo: gradient.to, additive, coverage: coverOn, coverHeat: coverHeatOn, coverColor: coverStyle.color, coverOp: coverStyle.opacity,
       privacyKm: Math.round(privacyM) / 1000, // 0.1 km などで浮動小数の誤差を出さない
+      oldDays: recentDays,
       place: placeOn, elevFit,
       tiles: $('tiles').checked, tileOp: parseFloat($('to').value), dark: $('dark').checked, base: baseId
     };
@@ -1330,10 +1359,10 @@
 
   // 設定値を各コントロールに入れ、既存のハンドラを呼んで state・地図へ反映する
   function applySettings(s) {
-    $('op').value = s.opacity; $('w').value = s.weight; $('color').value = s.color; $('colorTo').value = s.colorTo; $('pr').value = s.privacyKm;
+    $('op').value = s.opacity; $('w').value = s.weight; $('color').value = s.color; $('colorTo').value = s.colorTo; $('pr').value = s.privacyKm; $('oldDays').value = s.oldDays;
     $('to').value = s.tileOp; $('tiles').checked = s.tiles; $('dark').checked = s.dark; $('grad').checked = s.gradient; $('glow').checked = s.additive; $('cover').checked = s.coverage; $('coverHeat').checked = s.coverHeat; $('place').checked = s.place; $('elevFit').checked = s.elevFit;
     $('coverColor').value = s.coverColor; $('coverOp').value = s.coverOp;
-    ['op', 'w', 'color', 'colorTo', 'pr', 'to', 'coverColor', 'coverOp'].forEach(id => $(id).oninput({ target: $(id) }));
+    ['op', 'w', 'color', 'colorTo', 'pr', 'oldDays', 'to', 'coverColor', 'coverOp'].forEach(id => $(id).oninput({ target: $(id) }));
     ['tiles', 'dark', 'grad', 'glow', 'coverHeat', 'cover', 'place', 'elevFit'].forEach(id => $(id).onchange({ target: $(id) }));
   }
 

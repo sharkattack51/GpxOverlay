@@ -13,7 +13,7 @@ html, body { height: 100%; margin: 0; background: #111; color: #eee;
 #side { position: absolute; z-index: 1000; top: 10px; right: 10px; bottom: 24px; display: flex; flex-direction: column;
   align-items: flex-end; gap: 8px; pointer-events: none; }
 #side > * { position: relative; pointer-events: auto; min-height: 0; } /* .panel の position:absolute を打ち消してフレックスの流れに乗せる */
-#control { width: 230px; margin-top: auto; box-sizing: border-box; overflow-y: auto; } /* margin-top:auto で下寄せ（#info が無くても右下に残る） */
+#control { width: 280px; margin-top: auto; box-sizing: border-box; overflow-y: auto; } /* margin-top:auto で下寄せ（#info が無くても右下に残る） */
 #control h1 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
 /* アイコンだけのボタン（×＝隠す、ギア＝設定）。SVG は currentColor で button の文字色に合わせる */
 #hidePanel, #showPanel { align-items: center; justify-content: center; line-height: 0; }
@@ -41,7 +41,7 @@ body.nopanel #showPanel { display: flex; }
 #control input[type=number] { width: 64px; background: #2b2b2b; color: #eee; border: 1px solid #444;
   border-radius: 6px; padding: 3px 6px; }
 /* 画面下部の合体パネル（件数・合計 km ＋ 年フィルタ）。左下の統計パネル・右下の設定パネル・最下端の出典表記と重ならない位置 */
-#dock { bottom: 24px; left: 260px; right: 260px; max-width: 760px; margin: 0 auto; padding: 8px 20px;
+#dock { bottom: 24px; left: 260px; right: 290px; max-width: 760px; margin: 0 auto; padding: 8px 20px;
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 28px; }
 #stats { flex: 0 0 auto; text-align: center; }
 #statNums { display: flex; align-items: baseline; justify-content: center; white-space: nowrap; }
@@ -102,7 +102,7 @@ body.nopanel #showPanel { display: flex; }
 #yearBar input[type=range]::-moz-range-thumb { pointer-events: auto; cursor: pointer;
   width: 16px; height: 16px; border-radius: 50%; background: #ff6a2b; border: 2px solid #fff; box-sizing: border-box; }
 /* 統計パネルは左下。上は左上のボタン群（約 300px の高さ）に届かないよう高さを制限し、はみ出す分はスクロール。
-   幅 320px は #dock（left 260px・max-width 760px で中央寄せ）と広い画面で重ならない幅 */
+   幅 320px は #dock（left 260px・right 290px・max-width 760px で中央寄せ）と広い画面で重ならない幅 */
 #statsPanel, #rankPanel, #oldPanel { display: none; left: 10px; bottom: 24px; width: 320px; max-height: calc(100% - 340px); overflow-y: auto; box-sizing: border-box; }
 #statsPanel.show, #rankPanel.show, #oldPanel.show { display: block; }
 #statsPanel h1, #rankPanel h1, #oldPanel h1 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }

@@ -54,6 +54,7 @@
   <label>新しい年の色<input id="colorTo" autocomplete="off" type="color" value="#2bb5ff" disabled></label>
   <label><button id="resetColor">色を初期値に戻す</button></label>
   <label>プライバシー半径 <input id="pr" autocomplete="off" type="number" min="0" max="5" step="0.1" value="0"> km</label>
+  <label>最近リコメンド閾値: <input id="oldDays" autocomplete="off" type="number" min="0" max="3650" step="1" value="90"> 日</label>
   <label><input id="cover" autocomplete="off" type="checkbox"> 踏破エリア（5km〼）を表示</label>
   <label><input id="coverHeat" autocomplete="off" type="checkbox" disabled> 踏破エリアヒートマップ</label>
   <label>踏破エリアの色<input id="coverColor" autocomplete="off" type="color" value="#3ddc97" disabled></label>
@@ -102,7 +103,7 @@
   <ol id="rankElev" class="rank-list"></ol>
 </div>
 
-<!-- 最近行っていないルートのパネル: 表示中のラン（年フィルタ後）を同じコースにまとめ、最後に走った日が古い順に TOP5。項目クリックでそのコースの最新ランを選択して地図を合わせる -->
+<!-- 最近行っていないルートのパネル: 表示中のラン（年フィルタ後）を同じコースにまとめ、ご無沙汰のコースほど出やすい重み付き抽選で 5 件（直近の指定日数のコースは除く。足りなければ補う）。項目クリックでそのコースの最新ランを選択して地図を合わせる -->
 <div class="panel" id="oldPanel" role="region" aria-label="最近行っていないルート">
   <h1>最近行っていないルート <button id="hideOld" title="閉じる" aria-label="最近行っていないルートを閉じる"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg></button></h1>
   <div class="old-bar"><div id="oldBase"></div><button id="oldReroll" title="ご無沙汰のコースほど出やすい抽選で、別の候補に入れ替えます">↻ 別の候補</button></div>
